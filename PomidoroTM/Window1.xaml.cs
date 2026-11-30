@@ -30,6 +30,7 @@ namespace PomidoroTM
         private const int MaxMinutes = 180;
         private const int MinShortBreaks = 0;
         private const int MaxShortBreaks = 20;
+        private const int DefaultWorkMinutes = 25;        
 
         // Two Esc presses within this time close the app straight away.
         private const int DoubleEscapeMilliseconds = 500;
@@ -654,7 +655,7 @@ namespace PomidoroTM
             data.SelectedTaskIndex = TaskList.SelectedIndex;
             data.CounterDate = _counterDate;
             data.CompletedToday = _completedPomodoros;
-            data.WorkMinutes = WorkMinutesBox.Text;
+            data.WorkMinutes = DefaultWorkMinutes.ToString(); // WorkMinutesBox.Text;
             data.ShortBreakMinutes = ShortBreakMinutesBox.Text;
             data.ShortBreakCount = ShortBreakCountBox.Text;
             data.LongBreakMinutes = LongBreakMinutesBox.Text;
