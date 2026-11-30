@@ -1,11 +1,100 @@
 ﻿<Window x:Class="PomidoroTM.Window1"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="PomidoroTM" Height="104.535" Width="345.42" WindowStyle="ToolWindow" Loaded="Window_Loaded">
-    <Grid Width="309.06">
-        <Label Height="29.997" HorizontalAlignment="Left" Name="labelBasicTimer" VerticalAlignment="Top" Width="77.265" FontSize="12">Basic Timer</Label>
-        <Button Height="23.634" HorizontalAlignment="Right" Margin="0,6.363,12,0" Name="StartButton" VerticalAlignment="Top" Width="57.084" Click="button1_Click">Start</Button>
-        <Button Height="23" HorizontalAlignment="Right" Margin="0,0,12,7" Name="StopButton" VerticalAlignment="Bottom" Width="57.084" Click="button2_Click">Stop</Button>
-        <TextBox Height="23" HorizontalAlignment="Left" Margin="21,0,0,6" Name="textBox1" VerticalAlignment="Bottom" Width="120">1</TextBox>
+    Title="PomidoroTM" SizeToContent="Height" Width="620" ResizeMode="CanMinimize"
+    Icon="tomato.ico" Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
+    <Grid Margin="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="280" />
+            <ColumnDefinition Width="16" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Left column: timer and settings -->
+        <Grid Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Current phase, task and countdown -->
+            <TextBlock Grid.Row="0" Name="PhaseText" FontSize="14" HorizontalAlignment="Center">Work</TextBlock>
+            <TextBlock Grid.Row="1" Name="CurrentTaskText" HorizontalAlignment="Center" Foreground="Gray"
+                       TextTrimming="CharacterEllipsis">No task selected</TextBlock>
+            <TextBlock Grid.Row="2" Name="TimeText" FontSize="40" FontWeight="Bold" HorizontalAlignment="Center">25:00</TextBlock>
+            <TextBlock Grid.Row="3" Name="CounterText" HorizontalAlignment="Center" Foreground="Gray" Margin="0,0,0,8">Completed today: 0</TextBlock>
+
+            <!-- Buttons -->
+            <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12">
+                <Button Name="StartButton" Width="70" Margin="4,0" Click="StartButton_Click" ToolTip="Start or resume (Ctrl+S)">Start</Button>
+                <Button Name="StopButton" Width="70" Margin="4,0" Click="StopButton_Click" IsEnabled="False" ToolTip="Pause (Ctrl+P)">Stop</Button>
+                <Button Name="ResetButton" Width="70" Margin="4,0" Click="ResetButton_Click">Reset</Button>
+            </StackPanel>
+
+            <!-- Settings (used when a new cycle starts) -->
+            <GroupBox Grid.Row="5" Header="Settings" Name="SettingsGroup">
+                <Grid Margin="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="50" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center">Timer</TextBlock>
+                    <TextBox Grid.Row="0" Grid.Column="1" Name="WorkMinutesBox" Margin="0,2" TextChanged="Settings_TextChanged">25</TextBox>
+                    <TextBlock Grid.Row="0" Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">min</TextBlock>
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center">Break</TextBlock>
+                    <TextBox Grid.Row="1" Grid.Column="1" Name="ShortBreakMinutesBox" Margin="0,2" TextChanged="Settings_TextChanged">5</TextBox>
+                    <TextBlock Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">min</TextBlock>
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center">Short breaks before long break</TextBlock>
+                    <TextBox Grid.Row="2" Grid.Column="1" Name="ShortBreakCountBox" Margin="0,2" TextChanged="Settings_TextChanged">2</TextBox>
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center">Long break</TextBlock>
+                    <TextBox Grid.Row="3" Grid.Column="1" Name="LongBreakMinutesBox" Margin="0,2" TextChanged="Settings_TextChanged">20</TextBox>
+                    <TextBlock Grid.Row="3" Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">min</TextBlock>
+                </Grid>
+            </GroupBox>
+
+            <!-- Validation message -->
+            <TextBlock Grid.Row="6" Name="ErrorText" Foreground="Red" TextWrapping="Wrap" Margin="0,6,0,0" />
+        </Grid>
+
+        <!-- Right column: task list -->
+        <GroupBox Grid.Column="2" Header="Tasks">
+            <DockPanel Margin="4">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Name="AddTaskButton" Width="50" Margin="6,0,0,0" Click="AddTaskButton_Click">Add</Button>
+                    <TextBox Name="NewTaskBox" KeyDown="NewTaskBox_KeyDown" TextChanged="NewTaskBox_TextChanged" />
+                </DockPanel>
+                <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                    <Button DockPanel.Dock="Right" Name="RemoveTaskButton" Width="70" Click="RemoveTaskButton_Click" IsEnabled="False">Remove</Button>
+                    <TextBlock Foreground="Gray" VerticalAlignment="Center" TextWrapping="Wrap">Select the task you're working on.</TextBlock>
+                </DockPanel>
+                <ListBox Name="TaskList" MinHeight="150" SelectionChanged="TaskList_SelectionChanged"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding PomodorosText}" Foreground="Gray" Margin="8,0,0,0" />
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </GroupBox>
     </Grid>
 </Window>
