@@ -30,10 +30,16 @@ namespace PomidoroTM
         private const int MinShortBreaks = 0;
         private const int MaxShortBreaks = 20;
 
+        // Two Esc presses within this time close the app straight away.
+        private const int DoubleEscapeMilliseconds = 500;
+
         private static readonly Brush InvalidBackground = new SolidColorBrush(Color.FromRgb(255, 220, 220));
 
         // DispatcherTimer raises Tick on the UI thread, so it is safe to update controls there.
         private readonly DispatcherTimer _timer;
+
+        // Waits briefly after the first Esc to see whether a second one follows.
+        private readonly DispatcherTimer _escapeTimer;
 
         // Settings captured when the cycle starts, so editing the boxes later doesn't affect a running cycle.
         private TimeSpan _workDuration;
@@ -66,6 +72,10 @@ namespace PomidoroTM
             _timer = new DispatcherTimer();
             _timer.Interval = TimeSpan.FromMilliseconds(250);
             _timer.Tick += Timer_Tick;
+
+            _escapeTimer = new DispatcherTimer();
+            _escapeTimer.Interval = TimeSpan.FromMilliseconds(DoubleEscapeMilliseconds);
+            _escapeTimer.Tick += EscapeTimer_Tick;
 
             LoadData();
 
@@ -115,9 +125,87 @@ namespace PomidoroTM
 
         private void ResetButton_Click(object sender, RoutedEventArgs e)
         {
+            StopCycle();
+        }
+
+        /// <summary>Stops the timer and ends the current cycle, ready for a new Start.</summary>
+        private void StopCycle()
+        {
             _timer.Stop();
             _cycleActive = false;
             ShowIdleState();
+        }
+
+        // ---------- Keyboard shortcuts ----------
+        // Ctrl+S: start (or resume). Ctrl+P: pause.
+        // Esc once: if a cycle is in progress, ask to stop it; otherwise ask to close the app.
+        // Esc twice quickly: close the app without asking.
+
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (Keyboard.Modifiers == ModifierKeys.Control && (e.Key == Key.S || e.Key == Key.P))
+            {
+                e.Handled = true;
+                // Only act when the matching button could be clicked right now.
+                if (e.Key == Key.S && StartButton.IsEnabled)
+                {
+                    StartButton_Click(StartButton, new RoutedEventArgs());
+                }
+                else if (e.Key == Key.P && StopButton.IsEnabled)
+                {
+                    StopButton_Click(StopButton, new RoutedEventArgs());
+                }
+                return;
+            }
+
+            if (e.Key != Key.Escape)
+            {
+                return;
+            }
+            e.Handled = true;
+
+            // Ignore auto-repeat from holding the key down.
+            if (e.IsRepeat)
+            {
+                return;
+            }
+
+            if (_escapeTimer.IsEnabled)
+            {
+                // Second press in time: close straight away.
+                _escapeTimer.Stop();
+                Close();
+                return;
+            }
+
+            // First press: wait a moment before asking, in case a second press follows.
+            _escapeTimer.Start();
+        }
+
+        private void EscapeTimer_Tick(object sender, EventArgs e)
+        {
+            _escapeTimer.Stop();
+
+            if (_cycleActive)
+            {
+                MessageBoxResult answer = MessageBox.Show(this,
+                    "Stop the current Pomodoro cycle?", "PomidoroTM",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (answer == MessageBoxResult.Yes)
+                {
+                    StopCycle();
+                }
+            }
+            else
+            {
+                MessageBoxResult answer = MessageBox.Show(this,
+                    "Close PomidoroTM?", "PomidoroTM",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (answer == MessageBoxResult.Yes)
+                {
+                    Close();
+                }
+            }
         }
 
         // ---------- Timer ----------
