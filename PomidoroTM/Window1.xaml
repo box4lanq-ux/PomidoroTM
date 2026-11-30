@@ -31,9 +31,10 @@
 
             <!-- Buttons -->
             <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12">
-                <Button Name="StartButton" Width="70" Margin="4,0" Click="StartButton_Click" ToolTip="Start or resume (Ctrl+S)">Start</Button>
-                <Button Name="StopButton" Width="70" Margin="4,0" Click="StopButton_Click" IsEnabled="False" ToolTip="Pause (Ctrl+P)">Stop</Button>
-                <Button Name="ResetButton" Width="70" Margin="4,0" Click="ResetButton_Click">Reset</Button>
+                <Button Name="StartButton" Width="60" Margin="3,0" Click="StartButton_Click" ToolTip="Start or resume (Ctrl+S)">Start</Button>
+                <Button Name="StopButton" Width="60" Margin="3,0" Click="StopButton_Click" IsEnabled="False" ToolTip="Pause (Ctrl+P)">Stop</Button>
+                <Button Name="SkipButton" Width="60" Margin="3,0" Click="SkipButton_Click" IsEnabled="False" ToolTip="Skip to the next work or break phase">Skip</Button>
+                <Button Name="ResetButton" Width="60" Margin="3,0" Click="ResetButton_Click">Reset</Button>
             </StackPanel>
 
             <!-- Settings (used when a new cycle starts) -->
