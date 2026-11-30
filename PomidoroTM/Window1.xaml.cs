@@ -34,6 +34,10 @@ namespace PomidoroTM
         // Two Esc presses within this time close the app straight away.
         private const int DoubleEscapeMilliseconds = 500;
 
+        // The title shows seconds for this long after the timer starts, and again in the last minute.
+        // In between it only shows whole minutes, so it changes once a minute.
+        private static readonly TimeSpan DetailedTitlePeriod = TimeSpan.FromSeconds(15);
+
         private static readonly Brush InvalidBackground = new SolidColorBrush(Color.FromRgb(255, 220, 220));
 
         // DispatcherTimer raises Tick on the UI thread, so it is safe to update controls there.
@@ -66,6 +70,7 @@ namespace PomidoroTM
         private bool _saveErrorShown;
 
         // Countdown state.
+        private DateTime _detailedTitleUntil; // title shows mm:ss until this moment
         private DateTime _endTime;        // when the current phase reaches zero (while running)
         private TimeSpan _remaining;      // time left while paused
 
@@ -119,6 +124,7 @@ namespace PomidoroTM
             // Work out the end time from what is left, so pausing and resuming stays accurate.
             _endTime = DateTime.Now + _remaining;
             _paused = false;
+            _detailedTitleUntil = DateTime.Now + DetailedTitlePeriod;
             _timer.Start();
             UpdateControls();
         }
@@ -290,6 +296,7 @@ namespace PomidoroTM
             if (_cycleActive)
             {
                 _endTime = DateTime.Now + _remaining;
+                _detailedTitleUntil = DateTime.Now + DetailedTitlePeriod;
                 _timer.Start();
                 UpdateControls();
             }
@@ -582,9 +589,28 @@ namespace PomidoroTM
                 return;
             }
 
+            // Seconds are shown when paused, in the first 15 seconds after (re)starting,
+            // and in the last minute. Otherwise only whole minutes, e.g. "24 min".
+            string timePart = TimeText.Text;
+            if (_timer.IsEnabled && DateTime.Now >= _detailedTitleUntil)
+            {
+                TimeSpan left = _endTime - DateTime.Now;
+                if (left.TotalSeconds > 60)
+                {
+                    int minutes = (int)Math.Ceiling(left.TotalMinutes);
+                    timePart = minutes + " min";
+                }
+            }
+
             TaskItem task = TaskList.SelectedItem as TaskItem;
             string taskName = task != null && task.Name != null ? task.Name.Trim() : string.Empty;
-            Title = taskName.Length > 0 ? TimeText.Text + " " + taskName : TimeText.Text;
+            string title = taskName.Length > 0 ? timePart + " " + taskName : timePart;
+
+            // Only touch the title when its text actually changes.
+            if (Title != title)
+            {
+                Title = title;
+            }
         }
 
         // ---------- Saving and loading ----------
