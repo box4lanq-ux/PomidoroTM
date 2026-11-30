@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace PomidoroTM
@@ -41,6 +42,11 @@ namespace PomidoroTM
         // Waits briefly after the first Esc to see whether a second one follows.
         private readonly DispatcherTimer _escapeTimer;
 
+        // Window/taskbar icons for each state (the .exe icon is always the work tomato).
+        private readonly ImageSource _workIcon;
+        private readonly ImageSource _breakIcon;
+        private readonly ImageSource _pausedIcon;
+
         // Settings captured when the cycle starts, so editing the boxes later doesn't affect a running cycle.
         private TimeSpan _workDuration;
         private TimeSpan _shortBreakDuration;
@@ -49,6 +55,7 @@ namespace PomidoroTM
 
         // Cycle state.
         private bool _cycleActive;        // true from Start until Reset
+        private bool _paused;             // true after Stop/Ctrl+P until Start/Resume
         private Phase _phase = Phase.Work;
         private int _shortBreaksTaken;    // short breaks since the last long break
         private int _completedPomodoros;  // completed today
@@ -76,6 +83,10 @@ namespace PomidoroTM
             _escapeTimer = new DispatcherTimer();
             _escapeTimer.Interval = TimeSpan.FromMilliseconds(DoubleEscapeMilliseconds);
             _escapeTimer.Tick += EscapeTimer_Tick;
+
+            _workIcon = LoadIcon("tomato.ico");
+            _breakIcon = LoadIcon("tomato-break.ico");
+            _pausedIcon = LoadIcon("tomato-paused.ico");
 
             LoadData();
 
@@ -107,6 +118,7 @@ namespace PomidoroTM
 
             // Work out the end time from what is left, so pausing and resuming stays accurate.
             _endTime = DateTime.Now + _remaining;
+            _paused = false;
             _timer.Start();
             UpdateControls();
         }
@@ -114,6 +126,7 @@ namespace PomidoroTM
         private void StopButton_Click(object sender, RoutedEventArgs e)
         {
             _timer.Stop();
+            _paused = true;
             _remaining = _endTime - DateTime.Now;
             if (_remaining < TimeSpan.Zero)
             {
@@ -133,6 +146,7 @@ namespace PomidoroTM
         {
             _timer.Stop();
             _cycleActive = false;
+            _paused = false;
             ShowIdleState();
         }
 
@@ -411,7 +425,7 @@ namespace PomidoroTM
             // Round up, so the display reads 25:00 at the start and 00:01 in the last second.
             int totalSeconds = (int)Math.Ceiling(time.TotalSeconds);
             TimeText.Text = string.Format("{0:00}:{1:00}", totalSeconds / 60, totalSeconds % 60);
-            Title = TimeText.Text + " " + PhaseText.Text + " - PomidoroTM";
+            UpdateTitle();
         }
 
         private void UpdateControls()
@@ -427,6 +441,45 @@ namespace PomidoroTM
 
             // Settings can only be edited when no cycle is in progress. Press Reset to change them.
             SettingsGroup.IsEnabled = !_cycleActive;
+
+            UpdateIcon();
+        }
+
+        /// <summary>Shows the paused, break or work tomato in the title bar and taskbar.</summary>
+        private void UpdateIcon()
+        {
+            ImageSource icon;
+            if (_cycleActive && _paused)
+            {
+                icon = _pausedIcon;
+            }
+            else if (_cycleActive && _phase != Phase.Work)
+            {
+                icon = _breakIcon;
+            }
+            else
+            {
+                icon = _workIcon;
+            }
+
+            if (icon != null && Icon != icon)
+            {
+                Icon = icon;
+            }
+        }
+
+        /// <summary>Loads an .ico file that is built into the app as a Resource.</summary>
+        private static ImageSource LoadIcon(string fileName)
+        {
+            try
+            {
+                return BitmapFrame.Create(new Uri("pack://application:,,,/" + fileName, UriKind.Absolute));
+            }
+            catch (Exception)
+            {
+                // A missing icon shouldn't stop the app; the window just keeps its current icon.
+                return null;
+            }
         }
 
         // ---------- Task list ----------
@@ -513,6 +566,25 @@ namespace PomidoroTM
             CurrentTaskText.Text = task != null ? "Task: " + task.Name : "No task selected";
             RemoveTaskButton.IsEnabled = task != null;
             AddTaskButton.IsEnabled = NewTaskBox.Text.Trim().Length > 0;
+            UpdateTitle();
+        }
+
+        /// <summary>
+        /// While a cycle is in progress the title shows the time left and the current task,
+        /// e.g. "12:34 Write report" (just "12:34" when no task is selected).
+        /// Before the cycle starts it shows the app name.
+        /// </summary>
+        private void UpdateTitle()
+        {
+            if (!_cycleActive)
+            {
+                Title = "PomidoroTM";
+                return;
+            }
+
+            TaskItem task = TaskList.SelectedItem as TaskItem;
+            string taskName = task != null && task.Name != null ? task.Name.Trim() : string.Empty;
+            Title = taskName.Length > 0 ? TimeText.Text + " " + taskName : TimeText.Text;
         }
 
         // ---------- Saving and loading ----------
