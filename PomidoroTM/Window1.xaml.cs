@@ -1,7 +1,10 @@
 ﻿using System;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Media;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -9,7 +12,8 @@ namespace PomidoroTM
 {
     /// <summary>
     /// Main window: a Pomodoro timer that cycles between work sessions,
-    /// short breaks and long breaks, using the values from the Settings panel.
+    /// short breaks and long breaks, using the values from the Settings panel,
+    /// plus a task list. Tasks, today's count and settings are saved between runs.
     /// </summary>
     public partial class Window1 : Window
     {
@@ -41,7 +45,12 @@ namespace PomidoroTM
         private bool _cycleActive;        // true from Start until Reset
         private Phase _phase = Phase.Work;
         private int _shortBreaksTaken;    // short breaks since the last long break
-        private int _completedPomodoros;
+        private int _completedPomodoros;  // completed today
+        private DateTime _counterDate = DateTime.Today;
+
+        // Task list shown on the right. ObservableCollection updates the ListBox automatically.
+        private readonly ObservableCollection<TaskItem> _tasks = new ObservableCollection<TaskItem>();
+        private bool _saveErrorShown;
 
         // Countdown state.
         private DateTime _endTime;        // when the current phase reaches zero (while running)
@@ -58,9 +67,12 @@ namespace PomidoroTM
             _timer.Interval = TimeSpan.FromMilliseconds(250);
             _timer.Tick += Timer_Tick;
 
+            LoadData();
+
             _initialized = true;
             ValidateSettings();
             ShowIdleState();
+            UpdateTaskControls();
         }
 
         // ---------- Buttons ----------
@@ -75,6 +87,7 @@ namespace PomidoroTM
                     return;
                 }
                 ApplySettings();
+                SaveData();
                 _cycleActive = true;
                 _phase = Phase.Work;
                 _shortBreaksTaken = 0;
@@ -126,7 +139,17 @@ namespace PomidoroTM
             string message;
             if (_phase == Phase.Work)
             {
+                RollCounterOverIfNewDay();
                 _completedPomodoros++;
+
+                // Credit the pomodoro to the task that is selected right now.
+                TaskItem task = TaskList.SelectedItem as TaskItem;
+                if (task != null)
+                {
+                    task.Pomodoros++;
+                }
+                SaveData();
+
                 if (_shortBreaksTaken < _shortBreaksBeforeLong)
                 {
                     _shortBreaksTaken++;
@@ -292,7 +315,7 @@ namespace PomidoroTM
                     PhaseText.Text = "Work";
                     break;
             }
-            CounterText.Text = "Completed pomodoros: " + _completedPomodoros;
+            CounterText.Text = "Completed today: " + _completedPomodoros;
         }
 
         private void ShowTime(TimeSpan time)
@@ -316,6 +339,158 @@ namespace PomidoroTM
 
             // Settings can only be edited when no cycle is in progress. Press Reset to change them.
             SettingsGroup.IsEnabled = !_cycleActive;
+        }
+
+        // ---------- Task list ----------
+
+        private void AddTaskButton_Click(object sender, RoutedEventArgs e)
+        {
+            AddTask();
+        }
+
+        private void NewTaskBox_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                AddTask();
+                e.Handled = true;
+            }
+        }
+
+        private void NewTaskBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_initialized)
+            {
+                return;
+            }
+            UpdateTaskControls();
+        }
+
+        private void AddTask()
+        {
+            string name = NewTaskBox.Text.Trim();
+            if (name.Length == 0)
+            {
+                return;
+            }
+
+            TaskItem task = new TaskItem();
+            task.Name = name;
+            _tasks.Add(task);
+            NewTaskBox.Clear();
+
+            // Select the new task if nothing is selected yet, so it is ready to work on.
+            if (TaskList.SelectedItem == null)
+            {
+                TaskList.SelectedItem = task;
+            }
+            SaveData();
+            UpdateTaskControls();
+        }
+
+        private void RemoveTaskButton_Click(object sender, RoutedEventArgs e)
+        {
+            TaskItem task = TaskList.SelectedItem as TaskItem;
+            if (task == null)
+            {
+                return;
+            }
+
+            MessageBoxResult answer = MessageBox.Show(this,
+                string.Format("Remove the task \"{0}\"?", task.Name), "PomidoroTM",
+                MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            _tasks.Remove(task);
+            SaveData();
+            UpdateTaskControls();
+        }
+
+        private void TaskList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_initialized)
+            {
+                return;
+            }
+            SaveData();
+            UpdateTaskControls();
+        }
+
+        private void UpdateTaskControls()
+        {
+            TaskItem task = TaskList.SelectedItem as TaskItem;
+            CurrentTaskText.Text = task != null ? "Task: " + task.Name : "No task selected";
+            RemoveTaskButton.IsEnabled = task != null;
+            AddTaskButton.IsEnabled = NewTaskBox.Text.Trim().Length > 0;
+        }
+
+        // ---------- Saving and loading ----------
+
+        private void Window_Closing(object sender, CancelEventArgs e)
+        {
+            SaveData();
+        }
+
+        private void LoadData()
+        {
+            SavedData data = DataStore.Load();
+
+            // Settings (TextChanged is ignored here because _initialized is still false).
+            WorkMinutesBox.Text = data.WorkMinutes;
+            ShortBreakMinutesBox.Text = data.ShortBreakMinutes;
+            ShortBreakCountBox.Text = data.ShortBreakCount;
+            LongBreakMinutesBox.Text = data.LongBreakMinutes;
+
+            // Tasks.
+            foreach (TaskItem task in data.Tasks)
+            {
+                _tasks.Add(task);
+            }
+            TaskList.ItemsSource = _tasks;
+            if (data.SelectedTaskIndex >= 0 && data.SelectedTaskIndex < _tasks.Count)
+            {
+                TaskList.SelectedIndex = data.SelectedTaskIndex;
+            }
+
+            // Today's count only carries over if it was saved today.
+            _counterDate = data.CounterDate.Date;
+            _completedPomodoros = data.CompletedToday;
+            RollCounterOverIfNewDay();
+        }
+
+        private void SaveData()
+        {
+            SavedData data = new SavedData();
+            data.Tasks.AddRange(_tasks);
+            data.SelectedTaskIndex = TaskList.SelectedIndex;
+            data.CounterDate = _counterDate;
+            data.CompletedToday = _completedPomodoros;
+            data.WorkMinutes = WorkMinutesBox.Text;
+            data.ShortBreakMinutes = ShortBreakMinutesBox.Text;
+            data.ShortBreakCount = ShortBreakCountBox.Text;
+            data.LongBreakMinutes = LongBreakMinutesBox.Text;
+
+            string error = DataStore.Save(data);
+            if (error != null && !_saveErrorShown)
+            {
+                // Show the problem once, rather than on every save.
+                _saveErrorShown = true;
+                MessageBox.Show(this, "Could not save your data to " + DataStore.FilePath + ":\n" + error,
+                    "PomidoroTM", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        /// <summary>Starts today's count again from 0 once the date has changed.</summary>
+        private void RollCounterOverIfNewDay()
+        {
+            if (_counterDate != DateTime.Today)
+            {
+                _counterDate = DateTime.Today;
+                _completedPomodoros = 0;
+            }
         }
     }
 }
