@@ -259,29 +259,16 @@ namespace PomidoroTM
                 }
                 SaveData();
 
-                if (_shortBreaksTaken < _shortBreaksBeforeLong)
-                {
-                    _shortBreaksTaken++;
-                    _phase = Phase.ShortBreak;
-                    message = string.Format("Work session done! Take a {0} min break.", _shortBreakDuration.TotalMinutes);
-                }
-                else
-                {
-                    _shortBreaksTaken = 0;
-                    _phase = Phase.LongBreak;
-                    message = string.Format("Great work! Time for a long {0} min break.", _longBreakDuration.TotalMinutes);
-                }
+                MoveToNextPhase();
+                message = _phase == Phase.ShortBreak
+                    ? string.Format("Work session done! Take a {0} min break.", _shortBreakDuration.TotalMinutes)
+                    : string.Format("Great work! Time for a long {0} min break.", _longBreakDuration.TotalMinutes);
             }
             else
             {
-                _phase = Phase.Work;
+                MoveToNextPhase();
                 message = "Break is over. Time to focus!";
             }
-
-            _remaining = DurationOf(_phase);
-            ShowPhase();
-            ShowTime(_remaining);
-            UpdateControls();
 
             SystemSounds.Exclamation.Play();
 
@@ -301,6 +288,63 @@ namespace PomidoroTM
                 _timer.Start();
                 UpdateControls();
             }
+        }
+
+        /// <summary>
+        /// Switches to the phase that follows the current one (work, then a short or long break,
+        /// then work again) and shows its full time. Does not start or stop the timer.
+        /// </summary>
+        private void MoveToNextPhase()
+        {
+            if (_phase == Phase.Work)
+            {
+                if (_shortBreaksTaken < _shortBreaksBeforeLong)
+                {
+                    _shortBreaksTaken++;
+                    _phase = Phase.ShortBreak;
+                }
+                else
+                {
+                    _shortBreaksTaken = 0;
+                    _phase = Phase.LongBreak;
+                }
+            }
+            else
+            {
+                _phase = Phase.Work;
+            }
+
+            _remaining = DurationOf(_phase);
+            ShowPhase();
+            ShowTime(_remaining);
+            UpdateControls();
+        }
+
+        /// <summary>
+        /// Skip: ends the current phase early and moves to the next one, with no sound or popup.
+        /// A skipped work session doesn't count as a completed pomodoro.
+        /// If the timer was running, the next phase starts straight away; if paused, it stays paused.
+        /// </summary>
+        private void SkipButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_cycleActive)
+            {
+                return;
+            }
+
+            bool wasRunning = _timer.IsEnabled;
+            _timer.Stop();
+
+            MoveToNextPhase();
+
+            if (wasRunning)
+            {
+                _endTime = DateTime.Now + _remaining;
+                _detailedTitleUntil = DateTime.Now + DetailedTitlePeriod;
+                _timer.Start();
+            }
+            UpdateControls();
+            UpdateTitle();
         }
 
         // ---------- Settings and validation ----------
@@ -445,6 +489,7 @@ namespace PomidoroTM
             bool running = _timer.IsEnabled;
             StartButton.IsEnabled = !running && (_cycleActive ? _remaining > TimeSpan.Zero : _settingsValid);
             StopButton.IsEnabled = running;
+            SkipButton.IsEnabled = _cycleActive;
             StartButton.Content = (_cycleActive && !running) ? "Resume" : "Start";
 
             // Settings can only be edited when no cycle is in progress. Press Reset to change them.
